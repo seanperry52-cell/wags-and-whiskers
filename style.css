@@ -890,6 +890,9 @@ a { color: inherit; text-decoration: none; }
 
 /* Per-day time grids: one block per selected drop-in day. */
 .dropin-day {
+  /* Day sections sit inside the .dropin-slots grid; each spans the full row
+     instead of being squeezed into one 86px slot column. */
+  grid-column: 1 / -1;
   margin-top: 0.9rem;
   padding-top: 0.75rem;
   border-top: 1px dashed var(--border, #d8cbb6);

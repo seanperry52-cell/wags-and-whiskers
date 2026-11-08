@@ -74,7 +74,7 @@ const BOOKING_API = 'https://desktop-rac3kc3.tail27701f.ts.net/wags-booking';
 // be running an old script. Compare our version against the published one and
 // reload if it's stale (once per version, to avoid loops). This is why earlier
 // booking-calendar fixes "didn't work" — the tab was still on old code.
-const SITE_VERSION = '20261105photos';
+const SITE_VERSION = '20261107dropinrange';
 (function watchSiteVersion() {
   async function check() {
     try {
@@ -107,6 +107,11 @@ let selectedCalendarDate = null;
 let selectedCalendarEndDate = null;
 // Declared up here because renderCalendar() (below, called at load) reads it.
 let dropInPlan = []; // multi-day drop-in: [{ date, times: [] }]
+// Drop-ins pick days one of two ways: 'single' (tap each day) or 'range'
+// (tap the first and last day; every open day between is added). In range
+// mode, dropInRangeAnchor holds the first tap until the second one lands.
+let dropInMode = 'single';
+let dropInRangeAnchor = null;
 let dayCarePlan = []; // Day Care: multiple separate days ["YYYY-MM-DD", ...]
 // When several days are picked: same time(s) for every day, or per-day times.
 let dropInSameTimes = true;
@@ -135,8 +140,9 @@ function updateCalendarTimePanel() {
       return;
     }
     calendarTimePanel.hidden = false;
-    calendarTimePanelSummary.textContent =
-      `${dropInPlan.length} day${dropInPlan.length === 1 ? '' : 's'} selected — pick the time(s) for each below.`;
+    calendarTimePanelSummary.textContent = dropInRangeAnchor
+      ? `Starting ${formatCalendarDate(dropInRangeAnchor)} — now tap the last day of your range (or pick times for just this day below).`
+      : `${dropInPlan.length} day${dropInPlan.length === 1 ? '' : 's'} selected — pick the time(s) for each below.`;
     return;
   }
   // Day Care: multiple separate days, one drop-off/pick-up time for all.
@@ -169,6 +175,7 @@ function updateClearDatesBtn() {
 }
 function clearDateSelection() {
   dropInPlan = [];
+  dropInRangeAnchor = null;
   dayCarePlan = [];
   startDateInput.value = '';
   endDateInput.value = '';
@@ -187,17 +194,22 @@ if (clearDatesBtn) clearDatesBtn.addEventListener('click', clearDateSelection);
 // separate read-only view. A second click on a later date completes a
 // date range; clicking the start date again clears a previously-set end
 // date back to a single day; any other click starts a fresh selection.
-function selectCalendarDate(dateStr) {
-  // Drop-ins: tapping a day toggles it in the multi-day plan; each selected
-  // day gets its own time grid below (so different days can have different
-  // times). No date range here — that's only for overnight/day care.
+async function selectCalendarDate(dateStr) {
+  // Drop-ins: in 'single' mode tapping a day toggles it in the multi-day
+  // plan; in 'range' mode two taps fill every open day between them. Each
+  // selected day gets its own time grid below (so different days can have
+  // different times).
   if (DROP_IN_SERVICES.has(serviceTypeSelect.value)) {
-    const i = dropInPlan.findIndex((p) => p.date === dateStr);
-    if (i >= 0) dropInPlan.splice(i, 1);
-    else {
-      // inherit = use the first day's times (default on for every added day).
-      dropInPlan.push({ date: dateStr, times: [], inherit: true });
-      dropInPlan.sort((a, b) => a.date.localeCompare(b.date));
+    if (dropInMode === 'range') {
+      ({ plan: dropInPlan, anchor: dropInRangeAnchor } = await nextDropInRange(dropInPlan, dropInRangeAnchor, dateStr, []));
+    } else {
+      const i = dropInPlan.findIndex((p) => p.date === dateStr);
+      if (i >= 0) dropInPlan.splice(i, 1);
+      else {
+        // inherit = use the first day's times (default on for every added day).
+        dropInPlan.push({ date: dateStr, times: [], inherit: true });
+        dropInPlan.sort((a, b) => a.date.localeCompare(b.date));
+      }
     }
     // Keep the hidden (required) startDate satisfied for form submit + pricing.
     startDateInput.value = dropInPlan[0] ? dropInPlan[0].date : '';
@@ -257,6 +269,68 @@ function selectCalendarDate(dateStr) {
   setOvernightRange(start, end);
   updateCalendarTimePanel();
   updatePriceEstimate();
+}
+
+// The days from lo..hi that are open for a drop-in -- every day except ones
+// Misti has fully blocked (an overnight/day-care booking doesn't stop a
+// drop-in). Checked against the server because a range can span months the
+// calendar hasn't loaded. If the check fails, keep every day; Misti still
+// approves each request.
+async function openDropInDays(lo, hi) {
+  const days = dateRangeArray(lo, hi);
+  try {
+    const res = await fetch(`${BOOKING_API}/api/availability?from=${lo}&to=${hi}`);
+    if (!res.ok) return days;
+    const blocked = new Set((await res.json()).blocked || []);
+    return days.filter((d) => !blocked.has(d));
+  } catch {
+    return days;
+  }
+}
+
+// One tap on the calendar in drop-in 'range' mode. The first tap starts a
+// range on that day (anchor); the second fills every open day between the
+// two, in either order; tapping the lone start again clears it. The first
+// day's chosen times carry over, and later days follow them by default.
+async function nextDropInRange(plan, anchor, dateStr, defaultTimes) {
+  const firstTimes = plan[0] && plan[0].times.length ? plan[0].times : [...defaultTimes];
+  if (anchor && dateStr === anchor) return { plan: [], anchor: null };
+  if (!anchor) return { plan: [{ date: dateStr, times: firstTimes, inherit: true }], anchor: dateStr };
+  const [lo, hi] = dateStr < anchor ? [dateStr, anchor] : [anchor, dateStr];
+  const days = await openDropInDays(lo, hi);
+  return {
+    plan: days.map((d, i) => ({ date: d, times: i === 0 ? firstTimes : [...defaultTimes], inherit: true })),
+    anchor: null,
+  };
+}
+
+const DROP_IN_MODE_HINTS = {
+  single: 'Tap a day on the calendar. Need more days? Tap each one.',
+  range: 'Tap the first day, then the last day — every open day in between is added with the same time(s).',
+};
+
+// Wires a "Single date / Date range" toggle. Returns paint(mode) so callers
+// can reset it (e.g. on a service change) without firing onChange.
+function setupDropInModeToggle(groupId, hintId, onChange) {
+  const group = document.getElementById(groupId);
+  const hint = document.getElementById(hintId);
+  if (!group) return () => {};
+  const btns = [...group.querySelectorAll('[data-dropin-mode]')];
+  const paint = (mode) => {
+    btns.forEach((b) => {
+      const on = b.dataset.dropinMode === mode;
+      b.classList.toggle('slot-selected', on);
+      b.classList.toggle('slot-available', !on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    if (hint) hint.textContent = DROP_IN_MODE_HINTS[mode];
+  };
+  btns.forEach((b) => b.addEventListener('click', () => {
+    paint(b.dataset.dropinMode);
+    onChange(b.dataset.dropinMode);
+  }));
+  paint('single');
+  return paint;
 }
 
 // Shift a YYYY-MM-DD string by n days.
@@ -618,6 +692,7 @@ if (dropInPlanList) dropInPlanList.style.display = 'none';
 // calendar toggle) and refresh everything that depends on the selection.
 function removeDropInDay(date) {
   dropInPlan = dropInPlan.filter((p) => p.date !== date);
+  dropInRangeAnchor = null; // a half-picked range ends once a day is removed
   startDateInput.value = dropInPlan[0] ? dropInPlan[0].date : '';
   endDateInput.value = '';
   renderCalendar();
@@ -822,11 +897,24 @@ async function loadSharedDropInSlots(grid) {
   }
 }
 
+// Switching between Single date / Date range starts the day selection over.
+const dropInModeGroup = document.getElementById('dropInModeGroup');
+const paintDropInMode = setupDropInModeToggle('dropInModeGroup', 'dropInModeHint', (mode) => {
+  dropInMode = mode;
+  clearDateSelection();
+});
+
 function updateTimeFields() {
   const serviceType = serviceTypeSelect.value;
   const isDropIn = DROP_IN_SERVICES.has(serviceType);
   const isOvernight = serviceType === 'Overnight Stay';
   const isDayCare = serviceType === 'Day Care';
+
+  // Every service change starts drop-ins back on Single date.
+  if (dropInModeGroup) dropInModeGroup.hidden = !isDropIn;
+  dropInMode = 'single';
+  dropInRangeAnchor = null;
+  paintDropInMode('single');
 
   if (isOvernight || isDayCare) {
     startTimeGroup.hidden = false;
@@ -1738,6 +1826,7 @@ bookingForm.addEventListener('submit', async (e) => {
     renderCalendar();
     if (DROP_IN_SERVICES.has(d.serviceType)) {
       dropInPlan = [];
+      dropInRangeAnchor = null;
       dropInSameTimes = true;
       dropInSharedTimes = [];
       startDateInput.value = '';
@@ -2073,6 +2162,9 @@ async function renderRebookTimeSlots() {
 
 // Returning-client version of the multi-day drop-in plan (see dropInPlan).
 let rebookPlan = []; // [{ date, times: [] }]
+// Single date / Date range, as on the new-client form (see dropInMode).
+let rebookDropInMode = 'single';
+let rebookRangeAnchor = null;
 let rebookSameTimes = true;
 let rebookSharedTimes = [];
 const addRebookDayBtn = document.getElementById('addRebookDay');
@@ -2122,7 +2214,9 @@ function getRebookPresetTimes() {
 
 function removeRebookDay(date) {
   rebookPlan = rebookPlan.filter((p) => p.date !== date);
+  rebookRangeAnchor = null;
   renderRebookTimes();
+  renderRebookCalendar();
 }
 
 // One section per selected day (same per-day model as the public form): the
@@ -2290,15 +2384,20 @@ async function renderRebookCalendar() {
 
 // A day tapped on the rebook calendar. Drop-in/Day-Care toggle the day in
 // rebookPlan (each its own booking); Overnight builds a contiguous range.
-function handleRebookDayClick(dateStr) {
+async function handleRebookDayClick(dateStr) {
   const type = rebookServiceType.value;
   if (type === 'Drop-In Visit') {
-    const i = rebookPlan.findIndex((p) => p.date === dateStr);
-    if (i >= 0) rebookPlan.splice(i, 1);
-    else {
-      upsertPlanDay(rebookPlan, dateStr, [...getRebookPresetTimes()]);
-      const added = rebookPlan.find((p) => p.date === dateStr);
-      if (added && added.inherit === undefined) added.inherit = true;
+    if (rebookDropInMode === 'range') {
+      ({ plan: rebookPlan, anchor: rebookRangeAnchor } =
+        await nextDropInRange(rebookPlan, rebookRangeAnchor, dateStr, getRebookPresetTimes()));
+    } else {
+      const i = rebookPlan.findIndex((p) => p.date === dateStr);
+      if (i >= 0) rebookPlan.splice(i, 1);
+      else {
+        upsertPlanDay(rebookPlan, dateStr, [...getRebookPresetTimes()]);
+        const added = rebookPlan.find((p) => p.date === dateStr);
+        if (added && added.inherit === undefined) added.inherit = true;
+      }
     }
     rebookPlan.sort((a, b) => a.date.localeCompare(b.date));
     rebookStartDateInput.value = rebookPlan[0] ? rebookPlan[0].date : '';
@@ -2356,11 +2455,24 @@ document.getElementById('rebookCalNext')?.addEventListener('click', () => {
   renderRebookCalendar();
 });
 
+// Switching between Single date / Date range starts the day selection over.
+const paintRebookDropInMode = setupDropInModeToggle('rebookDropInModeGroup', 'rebookDropInModeHint', (mode) => {
+  rebookDropInMode = mode;
+  rebookPlan = [];
+  rebookRangeAnchor = null;
+  rebookStartDateInput.value = '';
+  renderRebookTimes();
+  renderRebookCalendar();
+});
+
 function updateRebookFieldVisibility() {
   const type = rebookServiceType.value;
   document.querySelectorAll('[data-rebook-for]').forEach(el => {
     el.hidden = !el.dataset.rebookFor.split(',').includes(type);
   });
+  rebookDropInMode = 'single';
+  rebookRangeAnchor = null;
+  paintRebookDropInMode('single');
   rebookPlan = [];
   rebookSameTimes = true;
   rebookSharedTimes = [];

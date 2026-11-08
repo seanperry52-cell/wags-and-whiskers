@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=20261105photos" />
+<link rel="stylesheet" href="style.css?v=20261107dropinrange" />
 </head>
 <body>
 
@@ -61,6 +61,14 @@
               <option value="Day Care">Day Care</option>
             </select>
           </div>
+          <div class="same-times-toggle" id="rebookDropInModeGroup" data-rebook-for="Drop-In Visit" hidden>
+            <p class="same-times-toggle__q">Drop-in dates</p>
+            <div class="same-times-toggle__opts">
+              <button type="button" class="slot-btn slot-selected" data-dropin-mode="single" aria-pressed="true">Single date</button>
+              <button type="button" class="slot-btn slot-available" data-dropin-mode="range" aria-pressed="false">Date range</button>
+            </div>
+            <p class="field-hint" id="rebookDropInModeHint"></p>
+          </div>
           <div class="calendar-card">
             <div class="calendar-header">
               <button type="button" id="rebookCalPrev" class="cal-nav" aria-label="Previous month">‹</button>
@@ -72,7 +80,7 @@
               <span><i class="dot dot-available"></i> Available</span>
               <span><i class="dot dot-unavailable"></i> Unavailable</span>
             </div>
-            <p class="calendar-note"><strong>Drop-in / Day Care:</strong> tap each day you want (tap it again to remove). <strong>Overnight:</strong> tap a start date, then a later date for a range; tap a selected date again to clear it.</p>
+            <p class="calendar-note"><strong>Drop-in:</strong> with <em>Single date</em>, tap each day you want (tap it again to remove); with <em>Date range</em>, tap the first and last day. <strong>Day Care:</strong> tap each day you want (tap it again to remove). <strong>Overnight:</strong> tap a start date, then a later date for a range; tap a selected date again to clear it.</p>
             <input type="hidden" id="rebookStartDate" name="startDate" />
             <input type="hidden" id="rebookEndDate" name="endDate" />
           </div>
@@ -504,6 +512,15 @@
           </select>
         </div>
 
+        <div class="same-times-toggle" id="dropInModeGroup" hidden>
+          <p class="same-times-toggle__q">Drop-in dates</p>
+          <div class="same-times-toggle__opts">
+            <button type="button" class="slot-btn slot-selected" data-dropin-mode="single" aria-pressed="true">Single date</button>
+            <button type="button" class="slot-btn slot-available" data-dropin-mode="range" aria-pressed="false">Date range</button>
+          </div>
+          <p class="field-hint" id="dropInModeHint"></p>
+        </div>
+
         <div class="booking-top-row">
           <div class="calendar-card">
             <div class="calendar-header">
@@ -517,7 +534,7 @@
               <span><i class="dot dot-unavailable"></i> Unavailable</span>
             </div>
             <button type="button" id="clearDatesBtn" class="btn btn-outline" style="margin-top:0.5rem;font-size:0.85rem;padding:0.4rem 1rem;" hidden>Clear dates</button>
-            <p class="calendar-note"><strong>Drop-in visits:</strong> tap each day you want — a time picker appears below for every day, so you can choose different times per day. Tapped the wrong day? Tap it again (or use “Remove day” below) to deselect it. <strong>Overnight / Day Care:</strong> click a start date, then a later date for a range; tap a selected date again to clear it.</p>
+            <p class="calendar-note"><strong>Drop-in visits:</strong> choose <em>Single date</em> and tap each day you want, or <em>Date range</em> and tap the first and last day — a time picker appears below for every day, so you can choose different times per day. Tapped the wrong day? Tap it again (or use “Remove day” below) to deselect it. <strong>Overnight / Day Care:</strong> click a start date, then a later date for a range; tap a selected date again to clear it.</p>
 
             <input type="hidden" id="startDate" name="startDate" required />
             <input type="hidden" id="endDate" name="endDate" />
@@ -749,6 +766,6 @@
     </div>
   </footer>
 
-  <script src="script.js?v=20261105photos"></script>
+  <script src="script.js?v=20261107dropinrange"></script>
 </body>
 </html>
