@@ -3361,8 +3361,10 @@ loadSiteReviews();
 // unflips it and sends it to the bottom of the stack so the next card rises
 // to the top showing its front.
 const STACK_TICK_MS = 6000;
+// Written reviews need time to read -- they rotate at half the photo speed.
+const REVIEW_TICK_MS = 12000;
 
-function setupStack(stack, prevBtn, nextBtn, { flip = true } = {}) {
+function setupStack(stack, prevBtn, nextBtn, { flip = true, tickMs = STACK_TICK_MS } = {}) {
   if (!stack) return;
   const cards = [...stack.querySelectorAll('.review-card')];
   if (!cards.length) return;
@@ -3400,7 +3402,7 @@ function setupStack(stack, prevBtn, nextBtn, { flip = true } = {}) {
   }
 
   render();
-  let timer = setInterval(tick, STACK_TICK_MS);
+  let timer = setInterval(tick, tickMs);
 
   if (flip) {
     cards.forEach(card => {
@@ -3424,12 +3426,12 @@ function setupStack(stack, prevBtn, nextBtn, { flip = true } = {}) {
     if (!btn) return;
     btn.addEventListener('click', () => {
       clearInterval(timer);
-      timer = setInterval(tick, STACK_TICK_MS);
+      timer = setInterval(tick, tickMs);
     });
   });
 }
 
-setupStack(document.getElementById('reviewsTrack'), document.querySelector('.reviews-prev'), document.querySelector('.reviews-next'), { flip: false });
+setupStack(document.getElementById('reviewsTrack'), document.querySelector('.reviews-prev'), document.querySelector('.reviews-next'), { flip: false, tickMs: REVIEW_TICK_MS });
 // ── Happy Clients photos ─────────────────────────────────────────────────────
 // Swap the static placeholder cards for the photos Misti has featured in the
 // admin (/api/site-photos). If the feed is empty or unreachable, the
