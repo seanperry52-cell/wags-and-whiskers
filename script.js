@@ -2777,6 +2777,17 @@ function renderOverviewBody() {
       }
     }
     contentHtml += '</div>';
+    // The client's own rates: a price per service + the drop-in tier, and
+    // nothing else about pricing (the server sends no other pricing data).
+    const r = data.rates;
+    if (r && !isEditingProfile) {
+      const tier = r.dropIn.tier ? ` · ${escapeAttr(r.dropIn.tier)}` : '';
+      contentHtml += '<div class="portal-section"><h4>Your Rates</h4>' +
+        `<div class="portal-booking-row"><span>Drop-in visit</span><span>$${Number(r.dropIn.rate)} per visit${tier}</span></div>` +
+        `<div class="portal-booking-row"><span>Overnight stay</span><span>$${Number(r.overnight.rate)} per night</span></div>` +
+        `<div class="portal-booking-row"><span>Day care</span><span>$${Number(r.dayCare.rate)} per day</span></div>` +
+        '</div>';
+    }
   } else if (isEditingProfile && !isLockedSection) {
     contentHtml = `<div class="portal-section"><h4>${activeKey}</h4>${renderSectionEditFields(activeKey, sections[activeKey])}</div>`;
     if (isPetProfileSection(activeKey)) contentHtml += renderPhotosHtml();
