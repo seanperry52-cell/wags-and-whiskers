@@ -1,0 +1,40 @@
+# Outside-in uptime check for the Wags booking server.
+#
+# The server's own uptime guard can't email anyone when the server itself (or
+# its Tailscale) is the thing that's down -- on 2026-11-30 the site was down
+# 8.5 hours before anyone noticed. This runs on GitHub's machines, so it
+# still fires when the server is completely offline.
+#
+# The on-server guard emails every 30 min too while down, when the server is alive.
+# A failed run = the booking server is unreachable from the public internet.
+# GitHub emails the repo owner about failed scheduled runs automatically
+# (Settings -> Notifications -> Actions: "Send notifications for failed
+# workflows only" -- on by default).
+name: Booking server uptime
+
+on:
+  schedule:
+    # Every 30 min: each failed run = one "site down" email, so this is the
+    # repeat rate until it's fixed. Off the :00/:30 marks, which GitHub delays most.
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Booking server reachable from the public internet
+        run: |
+          url='https://desktop-rac3kc3.tail27701f.ts.net/api/health'
+          # Three tries, 30s apart, so a momentary blip doesn't page anyone.
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$url" || true)
+            echo "attempt $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            [ "$i" -lt 3 ] && sleep 30
+          done
+          echo "::error::Wags booking server is DOWN (HTTP $code from $url). The booking site, admin and app are unreachable. If the server's Tailscale is logged out, log in from the tray icon on desktop-rac3kc3."
+          exit 1
